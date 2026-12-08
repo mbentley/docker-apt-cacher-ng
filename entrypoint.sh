@@ -4,7 +4,7 @@ set -euo pipefail
 
 # set TZ
 export TZ
-TZ="${TZ:-US/Eastern}"
+TZ="${TZ:-America/New_York}"
 
 # set default UID/GID
 PUID="${PUID:-0}"

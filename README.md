@@ -36,7 +36,7 @@ The `latest`, `trixie`, `bookworm`, and `bullseye` tags also have unique manifes
 docker run -d \
   --name apt-cacher-ng \
   -p 3142:3142 \
-  -e TZ="US/Eastern" \
+  -e TZ="America/New_York" \
   -e PUID=0 \
   -e PGID=0 \
   -v /data/apt-cacher-ng:/var/cache/apt-cacher-ng \
