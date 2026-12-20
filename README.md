@@ -126,7 +126,7 @@ On startup, the files in the top level of `config.d` are symlinked into `/etc/ap
 * `*.conf` files are linked as `zzzz-dropin-<name>.conf` so they are loaded after the default config files and override them
 * all other files (e.g. `backends_*`) are linked with their original name so relative `file:` references in your `*.conf` files resolve, since apt-cacher-ng looks them up in `/etc/apt-cacher-ng`
 
-For example, with `config.d/backends_docker` containing `https://download.docker.com/linux/debian`, a `config.d/docker.conf` can reference it like any other backends file:
+For example, with `config.d/backends_docker` containing `https://download.docker.com/linux`, a `config.d/docker.conf` can reference it like any other backends file:
 
 ```
 Remap-docker: /docker ; file:backends_docker
@@ -146,25 +146,27 @@ If a drop-in isn't readable by that user, apt-cacher-ng won't be able to load it
 
 ## Remaps
 
-A `Remap-` line serves a repository from a path on apt-cacher-ng itself, so clients use the cache's URL instead of the upstream one. This is how to cache HTTPS-only repositories, which can't be cached through the proxy (port 443 is passed through). With `Remap-docker: /docker ; file:backends_docker` (see [Drop-in configuration](#drop-in-configuration)), a client's source looks like:
+A `Remap-` line serves a repository from a path on apt-cacher-ng itself, so clients use the cache's URL instead of the upstream one. This is how to cache HTTPS-only repositories, which can't be cached through the proxy (port 443 is passed through). With `Remap-docker: /docker ; file:backends_docker` (see [Drop-in configuration](#drop-in-configuration)), a client's source looks like this (the path after `/docker` is appended to the backend URL):
 
 ```
 Types: deb
-URIs: http://<docker-host>:3142/docker
+URIs: http://<docker-host>:3142/docker/debian
 Suites: trixie
 Components: stable
 Signed-By: /etc/apt/keyrings/docker.gpg
 ```
+
+Point a remap at the most general URL that serves the repository, and keep anything specific to a distribution or release in the client's path or `Suites:` instead. Here `/docker/debian` and `/docker/ubuntu` both work through the same remap. A remap of `https://packages.microsoft.com/repos` serves `/microsoft/microsoft-debian-trixie-prod` today and `/microsoft/microsoft-debian-forky-prod` later without changing apt-cacher-ng's configuration.
 
 A client that also uses apt-cacher-ng as its proxy must connect to apt-cacher-ng directly for these sources. Otherwise apt sends the request through the proxy and apt-cacher-ng rejects it with `403 Configuration error (confusing proxy mode) or prohibited port (see AllowUserPorts)`. Add a `DIRECT` line for the cache's host name:
 
 ```
 // proxy all http repos through apt-cacher-ng
 Acquire::http::Proxy "http://<docker-host>:3142";
-// but talk to apt-cacher-ng directly; required for remaps (e.g. http://<docker-host>:3142/docker)
+// but talk to apt-cacher-ng directly; required for remaps (e.g. http://<docker-host>:3142/docker/debian)
 Acquire::http::Proxy::<docker-host> "DIRECT";
 ```
 
-The `DIRECT` line only matches that host name, so every other repository still goes through the proxy. Use the same name as in the sources' `URIs`; apt matches the name, not the IP address. Alternatively, a client that has the proxy set can use the remap name as the host (`URIs: http://docker`) without the `DIRECT` line.
+The `DIRECT` line only matches that host name, so every other repository still goes through the proxy. Use the same name as in the sources' `URIs`; apt matches the name, not the IP address. Alternatively, a client that has the proxy set can use the remap name as the host (`URIs: http://docker/debian`) without the `DIRECT` line.
 
 The old `bullseye` image (apt-cacher-ng 3.6.4) accepted remap requests through the proxy because of a bug in its port check. It fetched them from itself and cached every file twice, once under the remap's directory and once under a directory named after the cache's host name (e.g. `/var/cache/apt-cacher-ng/<docker-host>`). If you upgraded from it, you can delete that second directory.
