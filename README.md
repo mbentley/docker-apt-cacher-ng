@@ -76,13 +76,15 @@ To change the UID/GID that apt-cacher-ng itself runs as, set `PUID` and `PGID` t
 
 This image runs `apt-cacher-ng`, `cron`, and `rsyslogd` to ensure that apt-cacher-ng functions properly with scheduled jobs and appropriate logging.
 
-In order to configure a host to make use of apt-cacher-ng on a box, you should create a file on the host `/etc/apt/apt.conf` with the following lines:
+In order to configure a host to make use of apt-cacher-ng on a box, you should create a file on the host, such as `/etc/apt/apt.conf.d/99acng`, with the following lines:
 
 ```
 Acquire::http::Proxy "http://<docker-host>:3142";
 ```
 
-You can also bypass the apt caching server on a per client basis by using the following syntax in your `/etc/apt/apt.conf` file:
+If the host also uses [remaps](#remaps), it needs a second line as well.
+
+You can also bypass the apt caching server on a per client basis by using the following syntax in the same file:
 
 ```
 Acquire::HTTP::Proxy::<repo-url> "DIRECT";
@@ -141,3 +143,28 @@ chmod 644 /data/apt-cacher-ng-config.d/*
 ```
 
 If a drop-in isn't readable by that user, apt-cacher-ng won't be able to load its settings.
+
+## Remaps
+
+A `Remap-` line serves a repository from a path on apt-cacher-ng itself, so clients use the cache's URL instead of the upstream one. This is how to cache HTTPS-only repositories, which can't be cached through the proxy (port 443 is passed through). With `Remap-docker: /docker ; file:backends_docker` (see [Drop-in configuration](#drop-in-configuration)), a client's source looks like:
+
+```
+Types: deb
+URIs: http://<docker-host>:3142/docker
+Suites: trixie
+Components: stable
+Signed-By: /etc/apt/keyrings/docker.gpg
+```
+
+A client that also uses apt-cacher-ng as its proxy must connect to apt-cacher-ng directly for these sources. Otherwise apt sends the request through the proxy and apt-cacher-ng rejects it with `403 Configuration error (confusing proxy mode) or prohibited port (see AllowUserPorts)`. Add a `DIRECT` line for the cache's host name:
+
+```
+// proxy all http repos through apt-cacher-ng
+Acquire::http::Proxy "http://<docker-host>:3142";
+// but talk to apt-cacher-ng directly; required for remaps (e.g. http://<docker-host>:3142/docker)
+Acquire::http::Proxy::<docker-host> "DIRECT";
+```
+
+The `DIRECT` line only matches that host name, so every other repository still goes through the proxy. Use the same name as in the sources' `URIs`; apt matches the name, not the IP address. Alternatively, a client that has the proxy set can use the remap name as the host (`URIs: http://docker`) without the `DIRECT` line.
+
+The old `bullseye` image (apt-cacher-ng 3.6.4) accepted remap requests through the proxy because of a bug in its port check. It fetched them from itself and cached every file twice, once under the remap's directory and once under a directory named after the cache's host name (e.g. `/var/cache/apt-cacher-ng/<docker-host>`). If you upgraded from it, you can delete that second directory.
