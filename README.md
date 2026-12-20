@@ -12,8 +12,7 @@ To pull this image:
 
 The following tags have multi-arch support for `amd64` and `arm64` and will automatically pull the correct tag based on your system's architecture:
 
-* `latest`
-* `trixie`
+* `latest`, `trixie`
 
 There are also architecture specific tags if you wish to use an explicit architecture tag:
 
