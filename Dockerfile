@@ -29,7 +29,7 @@ LABEL maintainer="Matt Bentley <mbentley@mbentley.net>"
 # bind mount the patched package from the build stage so the .deb never lands in a layer
 RUN --mount=type=bind,from=build,source=/debs,target=/tmp/debs \
   apt-get update &&\
-  DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y /tmp/debs/apt-cacher-ng_*.deb busybox-static ca-certificates cron gosu logrotate s6 rsyslog &&\
+  DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y /tmp/debs/apt-cacher-ng_*.deb busybox-static ca-certificates cron gosu logrotate s6 rsyslog xz-utils &&\
   chown -R apt-cacher-ng:apt-cacher-ng /var/run/apt-cacher-ng &&\
   echo 'PassThroughPattern: ^(.*):443$' >> /etc/apt-cacher-ng/zzz_acng.conf &&\
   echo 'ReuseConnections: 1' >> /etc/apt-cacher-ng/zzz_acng.conf &&\
