@@ -47,6 +47,18 @@ References:
 * [Launchpad #1998865](https://bugs.launchpad.net/ubuntu/+source/apt-cacher-ng/+bug/1998865) - corrupt/bad InRelease files
 * [Launchpad #1983856](https://bugs.launchpad.net/ubuntu/+source/apt-cacher-ng/+bug/1983856) - apt clients stuck on parallel access
 
+### Testing
+
+[`test/run.sh`](test/run.sh) builds the image and runs regression tests for these bugs against a fake mirror ([`test/mirror.py`](test/mirror.py)) on a private Docker network, so no internet access is needed once the images are built. It takes about 15 seconds:
+
+```
+test/run.sh                 # build this repo and test it
+test/run.sh --image TAG     # test an existing image
+test/run.sh --stock         # test unpatched Debian apt-cacher-ng (fails, shows the tests catch the bugs)
+test/run.sh --online        # also send parallel requests to real Debian mirrors through the cache
+test/run.sh --keep          # leave the containers running afterwards
+```
+
 ## Example usage
 
 ```
