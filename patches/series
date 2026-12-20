@@ -2,3 +2,4 @@ acregistry.patch
 finish-response-when-item-completes.patch
 treat-zero-byte-sendfile-as-error.patch
 fix-abandoned-item-absolute-path.patch
+reject-mismatched-range-resume.patch

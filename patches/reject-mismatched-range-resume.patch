@@ -1,0 +1,56 @@
+Description: Do not stitch a resumed download onto data from another file version
+ When a partially cached file is resumed, apt-cacher-ng sends Range together
+ with If-Range and accepts any 206 response that starts at the expected
+ offset. Servers and proxies that ignore If-Range answer with the tail of the
+ current file even if it changed since the head was cached, so the cache ends
+ up with a mix of two versions. For InRelease files this results in BADSIG
+ errors on the clients.
+ .
+ Partial files are common for volatile files: apt sends If-Modified-Since,
+ apt-cacher-ng starts the download, answers 304 as soon as the upstream
+ headers arrive and the download is aborted when the client goes away,
+ leaving the first few KiB in the cache.
+ .
+ The same applies to the 1-byte freshness probe of a complete volatile file:
+ if the file changed and If-Range is ignored, the probe answer was rejected
+ as "Server reports unexpected range" and the client got an error each time.
+ .
+ Compare Last-Modified and the total length of the 206 response with the
+ cached head before checking the range. On a mismatch restart with a full
+ download, or fail the item if data was already passed to clients.
+Bug-Debian: https://bugs.debian.org/1003865
+Author: Matt Bentley <mbentley@mbentley.net>
+Forwarded: no
+---
+--- a/src/dlcon.cc
++++ b/src/dlcon.cc
+@@ -826,6 +826,29 @@
+ 				m_pStorage->DlFinish(true);
+ 				return EResponseEval::GOOD;
+ 			}
++			// The If-Range header leaves it to the server to send the rest of the same file
++			// version only. Servers and proxies that ignore If-Range send the tail of a
++			// changed file instead, which would be stitched onto the cached head (e.g. an
++			// InRelease file with a bad signature). Only accept the resumed data if it
++			// matches the version of the data already cached, otherwise fetch it again.
++			if (startPos > 0 &&
++					((m_pStorage->m_responseModDate.isSet()
++							&& !(m_pStorage->m_responseModDate == h.h[header::LAST_MODIFIED]))
++					|| (m_pStorage->m_nContentLength >= 0
++							&& contLen != m_pStorage->m_nContentLength)))
++			{
++				if (m_pStorage->m_nSizeChecked < 0)
++				{
++					USRDBG("Resumed data belongs to a different version, restarting " << sPathRel);
++					m_pStorage->m_nSizeCachedInitial = 0;
++					m_pStorage->m_bWriterMustReplaceFile = true;
++					return EResponseEval::RESTART_NEEDED;
++				}
++				// data was already passed to clients, cannot switch to the other version
++				m_bAllowStoreData = false;
++				return withError("Resumed data belongs to a different version, cleaning up",
++						fileitem::EDestroyMode::TRUNCATE);
++			}
+ 			// in other cases should resume and the expected position, or else!
+ 			if (startPos == -1 ||
+ 					m_nUsedRangeStartPos != startPos ||

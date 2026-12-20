@@ -27,7 +27,7 @@ The `latest` and `trixie` tags also have unique manifests that are generated dai
 
 ## Patched apt-cacher-ng
 
-apt-cacher-ng 3.7.x (the version in bookworm and trixie) breaks when several clients request the same file at the same time, for example when many hosts run `apt-get update` in the same second. Clients get `503 Error with cache data`, truncated responses or hang, and the cache directory fills up with `InRelease.<timestamp>` files and a stray `var/cache/apt-cacher-ng` directory. This has not been fixed in Debian or upstream, which is unmaintained.
+apt-cacher-ng 3.7.x (the version in bookworm and trixie) breaks when several clients request the same file at the same time, for example when many hosts run `apt-get update` in the same second. Clients get `503 Error with cache data`, truncated responses, `BADSIG` errors on `InRelease` files or hang, and the cache directory fills up with `InRelease.<timestamp>` files and a stray `var/cache/apt-cacher-ng` directory. This has not been fixed in Debian or upstream, which is unmaintained.
 
 This image rebuilds Debian's own `apt-cacher-ng` source package with the patches in [`patches/`](patches) applied. The resulting package version has a `+mbentley1` suffix (e.g. `3.7.5-1+mbentley1`).
 
@@ -37,11 +37,13 @@ This image rebuilds Debian's own `apt-cacher-ng` source package with the patches
 | `finish-response-when-item-completes.patch` | Sebastian Marsching | Completed keep-alive responses are dropped, which also aborts downloads shared with other clients |
 | `treat-zero-byte-sendfile-as-error.patch` | Sebastian Marsching | A request spins at 100% CPU forever when the cache file is shorter than expected |
 | `fix-abandoned-item-absolute-path.patch` | Sebastian Marsching | Files are written to `/var/cache/apt-cacher-ng/var/cache/apt-cacher-ng/...` |
+| `reject-mismatched-range-resume.patch` | Matt Bentley | Resuming a partially cached file from a mirror or proxy that ignores `If-Range` stitches two versions of the file together (`BADSIG` on `InRelease`) |
 
 References:
 
 * [Debian #1022043](https://bugs.debian.org/1022043) - fails with several concurrent requests
 * [Debian #1050850](https://bugs.debian.org/1050850) - writes files to `/var/cache/apt-cacher-ng/var/cache/apt-cacher-ng`
+* [Debian #1003865](https://bugs.debian.org/1003865) - BADSIG errors on InRelease files
 * [Launchpad #1998865](https://bugs.launchpad.net/ubuntu/+source/apt-cacher-ng/+bug/1998865) - corrupt/bad InRelease files
 * [Launchpad #1983856](https://bugs.launchpad.net/ubuntu/+source/apt-cacher-ng/+bug/1983856) - apt clients stuck on parallel access
 
