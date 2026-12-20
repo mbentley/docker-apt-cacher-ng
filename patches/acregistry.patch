@@ -1,0 +1,36 @@
+Description: Fix false "stuck" detection and side-file name collisions in TFileItemRegistry::Create()
+ m_nTimeDlStarted stays 0 until the upstream headers arrive, so an item that
+ is still waiting for them counts as stuck and every parallel client moves it
+ out of the way and downloads it again. The displaced file is renamed to
+ <path>.<seconds>, so two displacements in the same second collide (EEXIST)
+ and the client gets a 503.
+ .
+ Set m_nTimeDlStarted when the item is created and add a counter to the
+ side-file name.
+Bug-Debian: https://bugs.debian.org/1022043
+Origin: https://bugs.debian.org/cgi-bin/bugreport.cgi?att=2;bug=1022043;filename=acregistry.patch;msg=74
+Author: Godefroy Ponsinet <godefroy.ponsinet@shadow.tech>
+Forwarded: no
+---
+--- a/src/acregistry.cc
++++ b/src/acregistry.cc
+@@ -144,6 +144,8 @@
+ 			auto sp(make_shared<fileitem_with_storage>(sPathRel));
+ 			sp->usercount++;
+ 			sp->m_spattr = spattr;
++			// Without this, an item still waiting for upstream headers (0) looks stuck and every parallel client displaces it.
++			sp->m_nTimeDlStarted = GetTime();
+ 			auto res = mapItems.emplace(sPathRel, sp);
+ 			ASSERT(res.second);
+ 
+@@ -216,7 +218,9 @@
+ 
+ 		// okay, have to move a probably existing cache file out of the way,
+ 		// therefore needing this evasive maneuver
+-		auto replPathRel = fi->m_sPathRel + "." + ltos(now);
++		// A seconds-only suffix collides (EEXIST, then 503) when two items for one path are displaced in the same second.
++		static unsigned long nDisplaced = 0;
++		auto replPathRel = fi->m_sPathRel + "." + ltos(now) + "." + ltos(++nDisplaced);
+ 		auto replPathAbs = SABSPATH(replPathRel);
+ 		auto pathAbs = SABSPATH(fi->m_sPathRel);
+ 

@@ -1,0 +1,28 @@
+Description: Keep the path of a displaced file item relative to the cache directory
+ When TFileItemRegistry::Create() moves an existing item out of the way, it
+ stored the absolute path of the side file in m_sPathRel. That field holds a
+ path relative to the cache directory, and SABSPATH() is applied to it on
+ every use, so the cache directory ended up in the path twice. Every later
+ access to the displaced item's file, such as opening it for the download or
+ for a client reading it, went to <CacheDir>/<CacheDir>/<path>.<time> instead
+ of the side file that had just been linked. This leaves stray directories and
+ files in the cache (#1050850), and the downloader and readers of one item
+ can end up on different files.
+Bug-Debian: https://bugs.debian.org/1050850
+Bug-Debian: https://bugs.debian.org/1022043
+Author: Sebastian Marsching <sebastian.marsching@aquenos.com>
+Forwarded: no
+Last-Update: 2026-12-12
+---
+--- a/src/acregistry.cc
++++ b/src/acregistry.cc
+@@ -226,7 +226,8 @@
+ 			return TFileItemHolder();
+ 
+ 		auto abandon_replace = [&]() {
+-			fi->m_sPathRel = replPathAbs;
++			// m_sPathRel is relative to the cache directory, SABSPATH() is applied on every use
++			fi->m_sPathRel = replPathRel;
+ 			fi->m_eDestroy = fileitem::EDestroyMode::ABANDONED;
+ 
+ 			fi->m_globRef = mapItems.end();

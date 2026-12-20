@@ -1,0 +1,31 @@
+Description: Finish the response when the download completes after all data was sent
+ In job::SendData(), STATE_SEND_DATA, a client that had already been sent
+ everything that was downloaded so far hits "limit <= 0" once the download
+ completes, and the job returned R_DISCON. The client loses the connection
+ although its response was complete. Its pipelined requests are dropped, and
+ closing the connection stops the connection's downloader, which aborts
+ downloads that other clients share. Those clients receive truncated
+ responses. 3.6.4 finished the response normally in this case.
+ .
+ Finish the response properly when the item is complete and everything has
+ been sent, or when the requested range has been sent completely.
+Bug-Debian: https://bugs.debian.org/1022043
+Author: Sebastian Marsching <sebastian.marsching@aquenos.com>
+Forwarded: no
+Last-Update: 2026-12-12
+---
+--- a/src/job.cc
++++ b/src/job.cc
+@@ -903,6 +903,12 @@
+ 		// It's invalid for pt-jobs and it's okay
+ 		// if (!m_filefd.valid())
+ 		//	return HandleSuddenError();
++		// Everything was sent before and the download completed meanwhile: finish the response
++		// properly instead of dropping the (keep-alive) connection.
++		if (fistate == fileitem::FIST_COMPLETE && m_nSendPos >= nBodySizeSoFar)
++			return return_stream_ok();
++		if (m_nReqRangeTo >= 0 && m_nSendPos > m_nReqRangeTo)
++			return return_stream_ok();
+ 		auto limit = nBodySizeSoFar - m_nSendPos;
+ 		if (m_nReqRangeTo >= 0)
+ 			limit = min(m_nReqRangeTo + 1 - m_nSendPos, limit);

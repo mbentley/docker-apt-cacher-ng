@@ -1,0 +1,35 @@
+Description: Treat a 0-byte result of SendData() as an error instead of retrying forever
+ SendData() is only called with a non-zero byte count, so a result of 0 means
+ that the cache file ended before the size the file item reports, for
+ example because the file was replaced by a shorter one. The job returned
+ R_AGAIN and called sendfile() again immediately, which returned 0 again: the
+ connection thread spun at full CPU forever and the client's request stalled.
+ Handle 0 like a negative result in STATE_SEND_DATA and
+ STATE_SEND_CHUNK_DATA.
+Bug-Debian: https://bugs.debian.org/1022043
+Author: Sebastian Marsching <sebastian.marsching@aquenos.com>
+Forwarded: no
+Last-Update: 2026-12-12
+---
+--- a/src/job.cc
++++ b/src/job.cc
+@@ -911,7 +911,9 @@
+ 		ldbg("~senddata: to " << nBodySizeSoFar << ", OLD m_nSendPos: " << m_nSendPos);
+ 		int n = fi->SendData(confd, m_filefd.get(), m_nSendPos, limit);
+ 		ldbg("~senddata: " << n << " new m_nSendPos: " << m_nSendPos);
+-		if (n < 0)
++		// n == 0 means EOF although the file item claims more data: the file on disk does not
++		// match the item (replaced or truncated). Retrying would spin forever, never finishing.
++		if (n <= 0)
+ 			return return_discon();
+ 		m_nAllDataCount += n;
+ 		if (fistate == fileitem::FIST_COMPLETE && m_nSendPos == nBodySizeSoFar)
+@@ -945,7 +947,7 @@
+ 		// this is only entered after STATE_SEND_CHUNK_HEADER
+ 		int n = fi->SendData(confd, m_filefd.get(), m_nSendPos, m_nChunkEnd - m_nSendPos);
+ 		ldbg("~sendchunk: " << n << " new m_nSendPos: " << m_nSendPos);
+-		if (n < 0)
++		if (n <= 0) // see STATE_SEND_DATA
+ 			return HandleSuddenError();
+ 		m_nAllDataCount += n;
+ 		if (m_nSendPos == m_nChunkEnd)

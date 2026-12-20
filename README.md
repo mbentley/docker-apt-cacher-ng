@@ -1,7 +1,7 @@
 # mbentley/apt-cacher-ng
 
 docker image for apt-cacher-ng
-based off of debian:trixie / debian:bookworm / debian:bullseye
+based off of debian:trixie, with a patched build of apt-cacher-ng (see [Patched apt-cacher-ng](#patched-apt-cacher-ng))
 
 To pull this image:
 `docker pull mbentley/apt-cacher-ng`
@@ -14,21 +14,37 @@ The following tags have multi-arch support for `amd64` and `arm64` and will auto
 
 * `latest`
 * `trixie`
-* `bookworm`
-* `bullseye`
 
 There are also architecture specific tags if you wish to use an explicit architecture tag:
 
 * `latest-amd64`, `trixie-amd64`
-* `latest-arm64`, `trixie-amd64`
-* `bookworm-amd64`
-* `bookworm-arm64`
-* `bullseye-amd64`
-* `bullseye-arm64`
+* `latest-arm64`, `trixie-arm64`
+
+The `bookworm` and `bullseye` tags are no longer built. They still exist on Docker Hub but will not receive updates.
 
 ### Date Specific Tags
 
-The `latest`, `trixie`, `bookworm`, and `bullseye` tags also have unique manifests that are generated daily.  These are in the format `<tag>-YYYYMMDD` (e.g. - `latest-20220215`) and can be viewed on [Docker Hub](https://hub.docker.com/repository/docker/mbentley/apt-cacher-ng/tags?page=1&ordering=last_updated&name=latest-20).  Each one of these tags will be generated daily and is essentially a point in time snapshot of the `latest` tag's manifest that you can pin to if you wish.  Please note that these tags will remain available on Docker Hub for __6 months__ and will not receive security fixes.  You will need to update to newer tags as they are published in order to get updated images.  If you do not care about specific image digests to pin to, I would suggest just using the `latest`, `trixie`, `bookworm`, or `bullseye` tags.
+The `latest` and `trixie` tags also have unique manifests that are generated daily.  These are in the format `<tag>-YYYYMMDD` (e.g. - `latest-20220215`) and can be viewed on [Docker Hub](https://hub.docker.com/repository/docker/mbentley/apt-cacher-ng/tags?page=1&ordering=last_updated&name=latest-20).  Each one of these tags will be generated daily and is essentially a point in time snapshot of the `latest` tag's manifest that you can pin to if you wish.  Please note that these tags will remain available on Docker Hub for __6 months__ and will not receive security fixes.  You will need to update to newer tags as they are published in order to get updated images.  If you do not care about specific image digests to pin to, I would suggest just using the `latest` or `trixie` tags.
+
+## Patched apt-cacher-ng
+
+apt-cacher-ng 3.7.x (the version in bookworm and trixie) breaks when several clients request the same file at the same time, for example when many hosts run `apt-get update` in the same second. Clients get `503 Error with cache data`, truncated responses or hang, and the cache directory fills up with `InRelease.<timestamp>` files and a stray `var/cache/apt-cacher-ng` directory. This has not been fixed in Debian or upstream, which is unmaintained.
+
+This image rebuilds Debian's own `apt-cacher-ng` source package with the patches in [`patches/`](patches) applied. The resulting package version has a `+mbentley1` suffix (e.g. `3.7.5-1+mbentley1`).
+
+| Patch | Author | Fixes |
+| --- | --- | --- |
+| `acregistry.patch` | Godefroy Ponsinet | A file that is still downloading is treated as stuck, so every parallel client restarts the download; side files named with a seconds-only timestamp collide and return a 503 |
+| `finish-response-when-item-completes.patch` | Sebastian Marsching | Completed keep-alive responses are dropped, which also aborts downloads shared with other clients |
+| `treat-zero-byte-sendfile-as-error.patch` | Sebastian Marsching | A request spins at 100% CPU forever when the cache file is shorter than expected |
+| `fix-abandoned-item-absolute-path.patch` | Sebastian Marsching | Files are written to `/var/cache/apt-cacher-ng/var/cache/apt-cacher-ng/...` |
+
+References:
+
+* [Debian #1022043](https://bugs.debian.org/1022043) - fails with several concurrent requests
+* [Debian #1050850](https://bugs.debian.org/1050850) - writes files to `/var/cache/apt-cacher-ng/var/cache/apt-cacher-ng`
+* [Launchpad #1998865](https://bugs.launchpad.net/ubuntu/+source/apt-cacher-ng/+bug/1998865) - corrupt/bad InRelease files
+* [Launchpad #1983856](https://bugs.launchpad.net/ubuntu/+source/apt-cacher-ng/+bug/1983856) - apt clients stuck on parallel access
 
 ## Example usage
 
